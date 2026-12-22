@@ -1,0 +1,74 @@
+{
+  "project_id": "SISAJ",
+  "reported_at": "2026-12-22",
+  "application_commit": "192f711e997ceae68b986b37a91a54bab9a30204",
+  "version": "0.9.0-demo",
+  "scope": "Actualisation documentaire et contrôles en lecture seule ; aucune modification de production",
+  "state": "Code corrigé et CI réussie ; service distant indisponible, reprise de données à établir",
+  "evidence": [
+    {
+      "kind": "ci",
+      "url": "https://github.com/lioneldyla/SISAJ/actions/runs/50850707081",
+      "commit": "192f711e997ceae68b986b37a91a54bab9a30204",
+      "conclusion": "success",
+      "jobs": [
+        "postgresql (16)",
+        "postgresql (18)",
+        "sqlite-browser-restore"
+      ]
+    },
+    {
+      "kind": "historical_audit",
+      "path": "docs/AUDIT_2026-11-18.md"
+    },
+    {
+      "kind": "observation",
+      "date": "2026-12-22",
+      "detail": "/ready et /health HTTP 503 ; gestion Render refusée ; zéro table publique dans neondb sur les deux branches Neon contrôlées"
+    }
+  ],
+  "diligences": [
+    {
+      "id": "SISAJ-01",
+      "expected": "Rétablir l’accès et vérifier une sauvegarde récente de la source",
+      "completed": "Limites d’accès et réponses HTTP contrôlées",
+      "status": "bloqué",
+      "residual": "Accès opérateur au service existant et archive source autorisée",
+      "owner": "à attribuer"
+    },
+    {
+      "id": "SISAJ-02",
+      "expected": "Restaurer et comparer dans une cible isolée",
+      "completed": "Cible Neon préparée retrouvée, neondb vide",
+      "status": "non réalisé",
+      "residual": "Archive source, restauration isolée et comparaison complète",
+      "owner": "à attribuer"
+    },
+    {
+      "id": "SISAJ-03",
+      "expected": "Consolider la sécurité et la provenance des imports",
+      "completed": "PR 13 intégrée ; PR 6 repérée en brouillon non fusionnable",
+      "status": "partiel",
+      "residual": "Réconcilier la PR 6 sans régression, puis tester",
+      "owner": "à attribuer"
+    },
+    {
+      "id": "SISAJ-04",
+      "expected": "Faire valider règles et indicateurs",
+      "completed": "Corpus technique synthétique et attendus documentés",
+      "status": "à valider",
+      "residual": "TDR/charte de référence, recette signée par profil",
+      "owner": "à attribuer"
+    },
+    {
+      "id": "SISAJ-05",
+      "expected": "Assurer la continuité documentaire",
+      "completed": "README, reprise, feuille de route et registre actualisés",
+      "status": "documenté",
+      "residual": "Actualiser aux jalons et recontrôler les preuves vivantes",
+      "owner": "à attribuer"
+    }
+  ],
+  "next_action": "Rétablir l’accès au service existant et obtenir une archive source vérifiable avant toute restauration ou bascule.",
+  "data_policy": "Démonstration synthétique uniquement ; aucune donnée, archive privée ni secret dans le dépôt."
+}

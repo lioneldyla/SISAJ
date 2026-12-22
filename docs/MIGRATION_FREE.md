@@ -1,5 +1,11 @@
 # Migration SISAJ vers une offre gratuite
 
+## Point de reprise du 22 décembre 2026
+
+Les deux branches Neon connues sont accessibles et prêtes, mais les contrôles SQL sur neondb retournent zéro table publique dans chacune. Aucun transfert du schéma SISAJ ni restauration n’est donc démontré sur ces bases. L’accès de gestion Render au workspace attendu est actuellement refusé ; /ready et /health de l’adresse historique renvoient HTTP 503. Le statut de facturation et le dernier déploiement ne sont pas reconfirmés.
+
+La procédure ci-dessous est historique et préparatoire ; ses références tarifaires de novembre ne sont pas une vérification des offres au 22 décembre. Ne pas créer un second projet Neon si la cible dédiée existante convient. Voir [le dossier de reprise](REPRISE.md) pour les preuves, limites et priorités actuelles.
+
 ## Cible préparée, pas encore exécutée
 
 Application FastAPI/Docker conservée sur Render Free, PostgreSQL dédié sur Neon Free.
@@ -39,7 +45,7 @@ Les deux captures nécessitent de choisir la connexion correspondante avant chaq
 
 ## Blocages actuels
 
-- Connexion Neon à établir.
+- Connexion Neon établie et vérifiée le 22 décembre ; cible sans table publique dans neondb.
 - Export source disponible et restauration non confirmés.
 - Accès externe PostgreSQL Render fermé ; ne pas ouvrir la base à toutes les adresses pour contourner ce blocage. Utiliser l'export Dashboard ou un accès opérateur interne autorisé.
 - Le compte Render signale un échec de paiement selon le retour utilisateur. Même un nouveau service gratuit peut rester soumis aux restrictions du compte ; la création n'est pas garantie avant essai.

@@ -4,13 +4,17 @@ Système de gestion et d’analyse PPEF : interface française responsive, API F
 
 **Version de démonstration, données synthétiques uniquement. Aucun hébergement de données judiciaires réelles n’est autorisé par cette livraison.** Les indicateurs restent provisoires. Les modules officiels complets, la recette institutionnelle et la revue indépendante restent à réaliser.
 
-## État actualisé au 2 novembre 2026
+## État vérifié le 22 décembre 2026
 
-Le checkout est synchronisé avec `main` à partir de `c584f1e`. La version applicative est **0.9.0** ; `VERSION` a été corrigé de `0.5.1-demo` à `0.9.0-demo`. Les évolutions comprennent le registre PPEF, le pilotage, les profils et périmètres, la conformité/recette, le suivi procédural et les preuves d’exploitation.
+Le code applicatif de référence est `192f711e997ceae68b986b37a91a54bab9a30204`, version **0.9.0-demo**. Les corrections de la [PR nº 13](https://github.com/lioneldyla/SISAJ/pull/13) sont fusionnées. Elles empêchent notamment la corruption de l’infraction à la correction, les doublons RP/année à la modification et plusieurs erreurs d’import.
 
-Dernier déploiement signalé et confirmé par le propriétaire : **v0.9.0**, commit `c584f1e`, sur https://sisa-platform-demo.onrender.com/ . La disponibilité et les imports du site n’ont pas pu être revérifiés aujourd’hui : API Render 401, accès au domaine bloqué par le proxy. Aucun nouvel import sur le site n’a été effectué.
+Le [dernier contrôle programmé consulté](https://github.com/lioneldyla/SISAJ/actions/runs/50850707081) est réussi : SQLite, navigateur, PostgreSQL 16 et 18 et restaurations de test. Il porte sur le commit applicatif ci-dessus. Ces essais synthétiques ne constituent ni une recette institutionnelle ni une sauvegarde de la base hébergée.
 
-Les vérifications locales du 2 novembre sont consignées dans [le bilan d’actualisation](docs/actualisation_2026-11-02.md). Les paragraphes v0.3–v0.5 ci-dessous sont historiques ; ils ne constituent pas un état distant actuel. Voir aussi [la feuille de route courante](docs/roadmap.md) et [la qualification v0.9.0](docs/validation_v090.md).
+**Service distant :** `/ready` et `/health` ont répondu HTTP **503** au contrôle du 22 décembre. L’accès de gestion Render au workspace attendu est refusé ; le dernier déploiement, la base source et le motif actuel de l’indisponibilité ne peuvent pas être reconfirmés. Aucun déploiement n’est effectué par cette actualisation.
+
+**Migration :** les deux branches Neon connues existent, mais chacune présente **zéro table publique** dans `neondb`. La cible préparée n’est donc pas une restauration SISAJ. Aucun transfert ni hébergement Cloudflare applicatif n’est attesté.
+
+La [fiche de reprise](docs/REPRISE.md), le [registre de suivi](docs/PILOTAGE_SISAJ.json) et la [feuille de route](docs/roadmap.md) constituent les points d’entrée courants. Le [rapport d’audit du 18 novembre](docs/AUDIT_2026-11-18.md) conserve les résultats historiques. La [PR nº 6](https://github.com/lioneldyla/SISAJ/pull/6), encore en brouillon et non fusionnable au contrôle, reste à réconcilier avec main ; ses fonctions ne doivent pas être présentées comme intégrées.
 
 ## Historique — évolution v0.5 du 25 octobre 2026
 
@@ -52,7 +56,7 @@ La passerelle historique `cloud_aggregates/` est conservée séparément. Elle n
 
 Suivre [le guide Render](deploy/RENDER.md). Le fichier [render.yaml](render.yaml) déclare un service web et une base PostgreSQL privée, dans la même région. `/ready` vérifie la base. Aucun stockage de dossiers ne repose sur le disque éphémère du service web. Il n’y a pas de mot de passe administrateur par défaut.
 
-**Démonstration : https://sisa-platform-demo.onrender.com/ . Le premier administrateur est initialisé. La sauvegarde réelle et la disponibilité sont suivies dans le bilan v0.5 ; la recette institutionnelle reste à réaliser.** Les ressources sont payantes selon les plans choisis ; contrôler tarifs, région et disponibilité dans Render avant création.
+**Adresse historique de démonstration : https://sisa-platform-demo.onrender.com/ . Le contrôle du 22 décembre renvoie HTTP 503. Les preuves v0.5 sont historiques ; elles ne démontrent pas une sauvegarde récente ni la disponibilité actuelle.** Les ressources sont payantes selon les plans choisis ; contrôler tarifs, région et disponibilité dans Render avant création.
 
 ## Développement local synthétique
 
