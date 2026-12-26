@@ -71,3 +71,12 @@ def test_ppef_source_workbook_mapping_synthetic():
     data=r.json(); assert data['source_sheet']=='AUDIENCES PENALES' and data['can_confirm'] is True
     assert data['sample'][0]['rp_year']==2026 and data['sample'][0]['transnational']==0
     done=client.post('/imports/'+data['preview_id']+'/confirm',headers=h); assert done.status_code==200,done.text
+
+
+def test_staging_maintenance_gate_keeps_only_health_available(monkeypatch):
+    monkeypatch.setenv('SISA_MAINTENANCE_MODE','1')
+    health=client.get('/health')
+    assert health.status_code==200
+    blocked=client.get('/cases')
+    assert blocked.status_code==503
+    assert blocked.json()['detail']=='Environnement de recette en initialisation.'
