@@ -32,6 +32,20 @@ SECURE_COOKIE = os.getenv('SISA_SECURE_COOKIE', '1' if CLOUD else '0') == '1'
 SESSION_TTL = 8 * 60 * 60
 app = FastAPI(title='SISA — Système intelligent de suivi et d’analyse judiciaire', version='0.9.0', description='MVP local-first. Données synthétiques uniquement jusqu’à validation institutionnelle.')
 
+@app.middleware('http')
+async def staging_maintenance_gate(request: Request, call_next):
+    # Keep the health endpoint available while the isolated schema is being
+    # initialized with the database owner; no application routes are exposed.
+    if os.getenv('SISA_MAINTENANCE_MODE', '0') == '1' and request.url.path != '/health':
+        return Response(
+            content='{"detail":"Environnement de recette en initialisation."}',
+            status_code=503,
+            media_type='application/json',
+            headers={'Cache-Control':'no-store'},
+        )
+    return await call_next(request)
+
+
 SCHEMA = '''
 PRAGMA foreign_keys=ON;
 CREATE TABLE IF NOT EXISTS users(id INTEGER PRIMARY KEY, username TEXT UNIQUE NOT NULL, password_hash TEXT NOT NULL, role TEXT NOT NULL CHECK(role IN ('admin','collector','supervisor')), active INTEGER NOT NULL DEFAULT 1, created_at TEXT NOT NULL);
