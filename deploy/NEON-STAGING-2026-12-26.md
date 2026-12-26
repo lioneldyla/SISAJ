@@ -38,4 +38,15 @@ Variables obligatoires :
 
 ## État à date
 
-La branche Neon propre et son compute dédié existent. Le dépôt contient maintenant le garde-fou DDL, le mode maintenance et un Blueprint gratuit. La création du service Render et le premier bootstrap restent conditionnés à la réussite CI et à la vérification du schéma sur cette branche.
+La cible a été initialisée et le service de recette est en ligne :
+- Service Render `sisaj-recette-privee`, identifiant `srv-dcnglndckfvc73dsuqc0`, plan Free, région Frankfurt, auto-deploy OFF, health check `/health`.
+- Premier déploiement : `dep-dcnglo5ckfvc73dsut2g` Live. Le journal confirme `GET /health 200`; la phase maintenance a gardé les routes métier indisponibles pendant l'initialisation.
+- 33 tables créées dans le schéma public; migrations `004-legal-additive` et `005-complete-register` présentes.
+- Comptes applicatifs : zéro utilisateur, zéro dossier; cinq profils de gestion et configuration par défaut initialisés.
+- Rôle runtime `sisa_app` créé avec droits `read_write` limités à `neondb.public`. La connexion Render a été basculée vers ce rôle; `SISA_SCHEMA_INIT=0`, `SISA_MAINTENANCE_MODE=0`.
+- Déploiement runtime : `dep-dcngmhd9fdbs73dutvig` Live. La connexion en tant que `sisa_app` a été vérifiée; un INSERT/DELETE synthétique a réussi et le contrôle final confirme zéro ligne de test résiduelle.
+- CI GitHub Actions de la PR #14 : SQLite/browser/restore, PostgreSQL 16 et PostgreSQL 18 réussis. PR fusionnée au commit `c8ecb25`.
+
+**Seule étape opérateur restante :** créer le premier compte administrateur avec la clé temporaire `SISA_BOOTSTRAP_KEY` stockée dans les variables d'environnement Render. Copier cette valeur localement depuis le tableau de bord Render et appeler `POST /auth/bootstrap` avec un nom d'utilisateur choisi et un mot de passe fort. Après confirmation du compte créé, retirer la variable `SISA_BOOTSTRAP_KEY` (ou la vider) et vérifier la connexion. Ne pas transmettre la clé ni le mot de passe dans ChatGPT.
+
+La cible demeure strictement synthétique. Aucune donnée réelle n'a été importée; la branche Neon production et la branche historique restent intactes.
