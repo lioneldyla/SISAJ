@@ -1,6 +1,7 @@
 """PostgreSQL adapter for the existing parameterized SQLite repository queries.
 The adapter is deliberately narrow: no user-supplied SQL or placeholder translation.
 """
+import os
 import re
 import psycopg
 from psycopg.rows import dict_row
@@ -36,6 +37,14 @@ class Connection:
         return Cursor(self.raw.execute(query, args))
 
     def executescript(self, schema):
+        # Cloud runtime roles are deliberately DML-only. DDL is applied once
+        # with the database owner during a gated staging initialization.
+        schema_init = os.getenv(
+            "SISA_SCHEMA_INIT",
+            "1" if os.getenv("SISA_TEST_POSTGRES") == "1" else "0",
+        ) == "1"
+        if not schema_init:
+            return
         self.raw.execute('SELECT pg_advisory_xact_lock(731024)')
         for statement in schema.split(';'):
             statement = statement.strip()
