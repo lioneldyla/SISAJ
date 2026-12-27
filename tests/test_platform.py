@@ -19,7 +19,7 @@ def client():
 
 
 def auth(c):
-    assert c.post('/auth/bootstrap',json={'username':'admin_test','password':PASSWORD}).status_code==200
+    assert c.post('/auth/bootstrap',headers={'X-SISA-Bootstrap-Key':'synthetic-bootstrap-ci-only'},json={'username':'admin_test','password':PASSWORD}).status_code==200
     r=c.post('/auth/login',json={'username':'admin_test','password':PASSWORD})
     assert r.status_code==200
     return {'Authorization':'Bearer '+r.json()['access_token']}

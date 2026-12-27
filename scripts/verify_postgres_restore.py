@@ -17,7 +17,7 @@ sys.path.insert(0,str(root))
 url=os.environ.get('DATABASE_URL','');parts=urlsplit(url)
 if not (parts.hostname=='127.0.0.1' and parts.port==55432 and parts.path=='/sisa_test' and os.environ.get('SISA_TEST_POSTGRES')=='1'):
     raise SystemExit('Refused: isolated 127.0.0.1:55432/sisa_test and SISA_TEST_POSTGRES=1 required.')
-os.environ.update(SISA_DEPLOYMENT='local',SISA_BOOTSTRAP_KEY='',SISA_SECURE_COOKIE='0')
+os.environ.update(SISA_DEPLOYMENT='local',SISA_BOOTSTRAP_KEY='synthetic-bootstrap-ci-only',SISA_SECURE_COOKIE='0')
 from app.main import app
 from fastapi.testclient import TestClient
 with psycopg.connect(url) as c:
@@ -25,7 +25,7 @@ with psycopg.connect(url) as c:
     c.execute('DELETE FROM jurisdictions')
 with TestClient(app) as client:
     password='Synthetic-Pg-Restore-2026!'
-    assert client.post('/auth/bootstrap',json={'username':'restore_admin','password':password}).status_code==200
+    assert client.post('/auth/bootstrap',headers={'X-SISA-Bootstrap-Key':'synthetic-bootstrap-ci-only'},json={'username':'restore_admin','password':password}).status_code==200
     headers={'Authorization':'Bearer '+client.post('/auth/login',json={'username':'restore_admin','password':password}).json()['access_token']}
     case=client.post('/cases',headers=headers,json={'rp_number':'SYNTH-RESTORE','rp_year':2026,'date_rp':'2026-01-01','provenance':'Fictif','category':'Fictif','transnational':False}).json()['id']
     assert client.put(f'/cases/{case}/legal',headers=headers,json={'expected_version':1,'reason':'Exercice de restauration','people':[{'reference':'P1','kind':'physical','role':'defendant','display_name':'Fictif'}],'offences':[{'reference':'I1','code':'TEST','label':'Fictif'}],'decisions':[{'reference':'D1','decision_date':'2026-02-01','on_merits':True,'outcomes':[{'person_reference':'P1','offence_reference':'I1','result':'conviction'}]}],'measures':[{'reference':'M1','kind':'fine','measure_date':'2026-02-01','amount':'12.50','currency':'XOF'}]}).status_code==200
@@ -84,7 +84,12 @@ with TestClient(app) as c:
  assert len(c.get('/superadmin/configuration/history',headers=h).json()['items'])>=2
  assert c.get('/stats/legal',headers=h).json()==json.loads(os.environ['SISA_RESTORE_TEST_STATS'])
  assert c.get('/cases/1/legal',headers=h).json()['measures'][0]['amount']=='12.50'
- assert c.post('/imports/'+os.environ['SISA_RESTORE_TEST_PREVIEW']+'/confirm',headers=h).json()['imported_rows']==1
+ confirmed=c.post('/imports/'+os.environ['SISA_RESTORE_TEST_PREVIEW']+'/confirm',headers=h).json()
+ assert confirmed['imported_rows']==1
+ restored_source=c.get('/imports/'+confirmed['batch_id']+'/source',headers=h)
+ assert restored_source.status_code==200 and restored_source.content==b'rp_number,rp_year,date_rp,provenance,category,transnational\\nSYNTH-RESTORE-IMPORT,2026,2026-03-01,Fictif,Fictif,Non\\n'
+ trace=c.get('/imports/'+confirmed['batch_id']+'/provenance',headers=h).json()
+ assert trace['rows'][0]['case_id'] and trace['rows'][0]['row']==2
  assert c.get('/cases',headers=h).json()['total']==3
  assert c.get('/cases/1/register',headers=h).json()['record']['procedure']['cabinet']=='Cabinet synthétique restauré'
  assert c.get('/registry/imports/'+os.environ['SISA_RESTORE_SOURCE_BATCH']+'/source',headers=h).content.startswith(b'rp_number')

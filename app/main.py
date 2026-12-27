@@ -2,7 +2,7 @@
 No cloud sync, no external AI, no production security certification.
 """
 from __future__ import annotations
-import csv, hashlib, hmac, io, json, os, secrets, shutil, sqlite3, time, uuid, re, zipfile
+import csv, hashlib, hmac, io, json, os, secrets, sqlite3, time, uuid, re
 from decimal import Decimal, InvalidOperation
 import psycopg
 from .storage import Connection as PostgresConnection
@@ -15,7 +15,6 @@ from fastapi.responses import HTMLResponse, StreamingResponse, FileResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field, ConfigDict
 from .case_models import CaseIn
-from openpyxl import load_workbook
 
 ROOT = Path(__file__).resolve().parent.parent
 DB_PATH = Path(os.getenv('SISA_DB_PATH', str(ROOT/'data'/'sisa.db')))
@@ -55,6 +54,7 @@ CREATE INDEX IF NOT EXISTS idx_cases_date ON cases(date_rp);
 CREATE INDEX IF NOT EXISTS idx_cases_status ON cases(status);
 CREATE TABLE IF NOT EXISTS case_events(id INTEGER PRIMARY KEY, case_id INTEGER NOT NULL REFERENCES cases(id), event_type TEXT NOT NULL, event_date TEXT, decision_number TEXT, decision_on_merits INTEGER, outcome_conviction INTEGER, outcome_acquittal INTEGER, fine_amount TEXT, seizure_amount TEXT, confiscation_amount TEXT, notes TEXT, created_by INTEGER NOT NULL REFERENCES users(id), created_at TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS import_batches(id TEXT PRIMARY KEY, filename TEXT NOT NULL, row_count INTEGER NOT NULL, imported_count INTEGER NOT NULL, imported_by INTEGER NOT NULL REFERENCES users(id), created_at TEXT NOT NULL, source_sheet TEXT);
+CREATE TABLE IF NOT EXISTS import_sources(batch_id TEXT PRIMARY KEY REFERENCES import_batches(id), sha256 TEXT NOT NULL, original_base64 TEXT NOT NULL, parser_version TEXT NOT NULL, trace_json TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS audit_log(id INTEGER PRIMARY KEY, user_id INTEGER, action TEXT NOT NULL, entity_type TEXT NOT NULL, entity_id TEXT, detail_json TEXT NOT NULL, created_at TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS import_previews(id TEXT PRIMARY KEY, user_id INTEGER NOT NULL REFERENCES users(id), payload TEXT NOT NULL, created_at INTEGER NOT NULL);
 CREATE TABLE IF NOT EXISTS login_attempts(id INTEGER PRIMARY KEY, identity_hash TEXT NOT NULL, attempted_at INTEGER NOT NULL);
@@ -113,7 +113,7 @@ def user_from_token(request: Request, authorization: Optional[str]=Header(defaul
     token=authorization[7:].strip(); th=hashlib.sha256(token.encode()).hexdigest()
     with db() as c:
         row=c.execute('SELECT u.id,u.username,u.role,u.active,s.expires_at FROM sessions s JOIN users u ON u.id=s.user_id WHERE s.token_hash=?',(th,)).fetchone()
-    if not row or not row['active'] or row['expires_at']<int(time.time()): raise HTTPException(401,'Session invalide ou expirée.')
+    if not row or not row['active'] or row['expires_at']<=int(time.time()): raise HTTPException(401,'Session invalide ou expirée.')
     from .access import augment
     with db() as c:return augment(c,dict(row))
 def require_roles(*roles):
@@ -131,36 +131,50 @@ class UserIn(BaseModel): username: str=Field(min_length=3,max_length=80); passwo
 
 @app.get('/health')
 def health(): return {'status':'ok','app':'SISA','version':'0.9.0','mode':'render-synthetic' if CLOUD else 'local-first','cloud_sync':'disabled','external_ai':'disabled'}
-@app.post('/auth/bootstrap')
-def bootstrap(x: BootstrapIn, x_sisa_bootstrap_key: Optional[str]=Header(default=None)):
-    key = os.getenv('SISA_BOOTSTRAP_KEY', '')
-    if (CLOUD and not key) or (key and not hmac.compare_digest(x_sisa_bootstrap_key or '', key)):
-        raise HTTPException(403,'Clé d’initialisation requise.')
+def initialize_admin(x: BootstrapIn):
+    """Shared one-shot transaction for authorized HTTP setup and local operator CLI."""
     with db(write=True) as c:
-        if DATABASE_URL:
-            c.execute('SELECT pg_advisory_xact_lock(731025)')
+        if DATABASE_URL:c.execute('SELECT pg_advisory_xact_lock(731025)')
         if c.execute('SELECT COUNT(*) n FROM users').fetchone()['n']:
             raise HTTPException(409,'Initialisation déjà effectuée.')
         c.execute('INSERT INTO users(username,password_hash,role,created_at) VALUES(?,?,?,?)',(x.username,pw_hash(x.password),'admin',utcnow()))
-        uid=c.execute('SELECT id FROM users WHERE username=?',(x.username,)).fetchone()['id']; c.execute('INSERT INTO super_administrators VALUES (?)',(uid,)); audit(c,uid,'bootstrap','user',uid,{'role':'admin'})
+        uid=c.execute('SELECT id FROM users WHERE username=?',(x.username,)).fetchone()['id']
+        c.execute('INSERT INTO super_administrators VALUES (?)',(uid,))
+        audit(c,uid,'bootstrap','user',uid,{'role':'admin'})
     return {'status':'created','username':x.username,'role':'admin','next':'Créer les comptes métier via POST /users.'}
+
+@app.post('/auth/bootstrap')
+def bootstrap(x: BootstrapIn, x_sisa_bootstrap_key: Optional[str]=Header(default=None)):
+    key=os.getenv('SISA_BOOTSTRAP_KEY','')
+    if not key or not hmac.compare_digest((x_sisa_bootstrap_key or '').encode(),key.encode()):
+        raise HTTPException(403,'Clé d’initialisation requise.')
+    return initialize_admin(x)
+
+_DUMMY_PASSWORD_HASH=pw_hash(secrets.token_urlsafe(32))
+
 @app.post('/auth/login')
 def login(x: LoginIn, request: Request, response: Response):
-    identity = hashlib.sha256((x.username.casefold() + '|' + (request.client.host if request.client else 'unknown')).encode()).hexdigest()
-    now = int(time.time())
+    from .auth_limits import reserve,clear_account
+    now=int(time.time());peer=request.client.host if request.client else 'unknown'
     with db(write=True) as c:
-        c.execute('DELETE FROM login_attempts WHERE attempted_at<?', (now-900,))
-        attempts = c.execute('SELECT COUNT(*) n FROM login_attempts WHERE identity_hash=?', (identity,)).fetchone()['n']
-        if attempts >= 5:
-            raise HTTPException(429,'Trop de tentatives. Réessayer dans quinze minutes.')
-        c.execute('INSERT INTO login_attempts(identity_hash,attempted_at) VALUES(?,?)', (identity,now))
+        blocked=reserve(c,x.username,peer,now,postgres=bool(DATABASE_URL))
+        if blocked:audit(c,None,'login_throttled','auth',detail={'scope':blocked['scope']})
+    if blocked:
+        raise HTTPException(429,'Trop de tentatives. Réessayer après le délai indiqué.',headers={'Retry-After':str(blocked['retry_after'])})
     with db(write=True) as c:
-        u=c.execute('SELECT * FROM users WHERE username=?',(x.username,)).fetchone()
-        if not u or not u['active'] or not pw_verify(x.password,u['password_hash']): raise HTTPException(401,'Identifiants incorrects.')
-        c.execute('DELETE FROM login_attempts WHERE identity_hash=?', (identity,))
-        token=secrets.token_urlsafe(40); expires=int(time.time())+SESSION_TTL
-        c.execute('INSERT INTO sessions(token_hash,user_id,expires_at) VALUES(?,?,?)',(hashlib.sha256(token.encode()).hexdigest(),u['id'],expires)); audit(c,u['id'],'login','session',None,{})
-    response.set_cookie('sisa_session', token, httponly=True, secure=SECURE_COOKIE, samesite='strict', max_age=SESSION_TTL, path='/')
+        u=c.execute('SELECT * FROM users WHERE username=?'+(' FOR UPDATE' if DATABASE_URL else ''),(x.username,)).fetchone()
+        matches=pw_verify(x.password,u['password_hash'] if u else _DUMMY_PASSWORD_HASH)
+        allowed=bool(u and u['active'] and matches)
+        if allowed:
+            clear_account(c,x.username)
+            c.execute('DELETE FROM sessions WHERE expires_at<=?',(now,))
+            token=secrets.token_urlsafe(40);expires=now+SESSION_TTL
+            c.execute('INSERT INTO sessions(token_hash,user_id,expires_at) VALUES(?,?,?)',(hashlib.sha256(token.encode()).hexdigest(),u['id'],expires))
+            audit(c,u['id'],'login','session')
+        else:
+            audit(c,None,'login_failure','auth')
+    if not allowed:raise HTTPException(401,'Identifiants incorrects.')
+    response.set_cookie('sisa_session',token,httponly=True,secure=SECURE_COOKIE,samesite='strict',max_age=SESSION_TTL,path='/')
     return {'access_token':token,'token_type':'bearer','expires_in':SESSION_TTL,'role':u['role']}
 @app.get('/auth/me')
 def me(u=Depends(user_from_token)): return {'id':u['id'],'username':u['username'],'role':u['role'],'data_profile':u.get('data_profile'),'super_admin':u.get('super_admin',False),'profile_label':u.get('profile_label')}
@@ -353,60 +367,14 @@ def parse_date(v):
         try: return datetime.strptime(str(v).strip(),fmt).date().isoformat()
         except ValueError: pass
     return None
-def read_rows(filename, content):
-    if Path(filename).suffix.lower()=='.csv':
-        try:
-            reader=csv.reader(io.StringIO(content.decode('utf-8-sig')),strict=True)
-            headers=next(reader,[])
-            if len(headers)>256:raise HTTPException(413,'Maximum 256 colonnes.')
-            headers=[h.strip() for h in headers]
-            if any(not h for h in headers) or len({h.casefold() for h in headers})!=len(headers):
-                raise HTTPException(422,'En-têtes vides ou dupliqués ; aucune colonne ne sera ignorée.')
-            rows=[]
-            for values in reader:
-                if not any(v.strip() for v in values):continue
-                if len(rows)>=10000:raise HTTPException(413,'Maximum 10 000 lignes par import.')
-                if len(values)>len(headers):raise HTTPException(422,'Ligne plus large que les en-têtes ; aucune cellule ne sera ignorée.')
-                rows.append(dict(zip(headers,values)))
-            return rows,None
-        except (csv.Error,UnicodeError) as e:raise HTTPException(400,'CSV illisible ; UTF-8 et guillemets valides attendus.') from e
-    if Path(filename).suffix.lower()!='.xlsx': raise HTTPException(415,'Formats acceptés : CSV et XLSX.')
-    try:
-        with zipfile.ZipFile(io.BytesIO(content)) as archive:
-            if sum(i.file_size for i in archive.infolist()) > 60*1024*1024:
-                raise HTTPException(413,'XLSX décompressé trop volumineux.')
-    except zipfile.BadZipFile as e:
-        raise HTTPException(400,'XLSX illisible.') from e
-    try: wb=load_workbook(io.BytesIO(content),read_only=True,data_only=True)
-    except Exception as e: raise HTTPException(400,'XLSX illisible.') from e
-    # canonical template: first row headers; original PPEF: row 3 headers on AUDIENCES PENALES
-    if 'AUDIENCES PENALES' in wb.sheetnames:
-        ws=wb['AUDIENCES PENALES']; source='AUDIENCES PENALES'
-        first=next(ws.iter_rows(min_row=1,max_row=1,values_only=True),())
-        header_row=1 if any(str(v).strip()=='rp_number' for v in first) else 3
-    else: ws=wb.active; header_row=1; source=ws.title
-    if (ws.max_column or 0)>256 or (ws.max_row or 0)>10003:
-        wb.close()
-        raise HTTPException(413,'XLSX limité à 256 colonnes et 10 000 lignes de données.')
-    headers=[str(v).strip() if v is not None else '' for v in next(ws.iter_rows(min_row=header_row,max_row=header_row,values_only=True),())]
-    named=[h.casefold() for h in headers if h]
-    if not named or len(set(named))!=len(named):
-        wb.close()
-        raise HTTPException(422,'En-têtes absents ou dupliqués.')
-    rows=[]
-    for vals in ws.iter_rows(min_row=header_row+1,values_only=True):
-        if not any(v is not None and str(v).strip() for v in vals): continue
-        if len(rows) >= 10000:
-            wb.close()
-            raise HTTPException(413,'Maximum 10 000 lignes par import.')
-        if any(v is not None and str(v).strip() for i,v in enumerate(vals) if i>=len(headers) or not headers[i]):
-            wb.close()
-            raise HTTPException(422,'Cellule renseignée sans en-tête ; aucune donnée ne sera ignorée.')
-        rows.append({headers[i]: vals[i] if i<len(vals) and headers[i] else None for i in range(len(headers)) if headers[i]})
-    wb.close(); return rows, source
+def read_rows(filename,content):
+    from .import_provenance import read_source
+    rows,sheet,_=read_source(filename,content)
+    return rows,sheet
+
 def parse_integer(value):
     number = Decimal(str(value).strip())
-    if not number.is_finite() or number != number.to_integral_value():
+    if not number.is_finite() or not -2147483648 <= number <= 2147483647 or number != number.to_integral_value():
         raise ValueError('Entier requis')
     return int(number)
 
@@ -449,22 +417,34 @@ def validate_import(rows):
         else: good.append(d)
     with db() as c:
         for d in good:
-            exists=c.execute('SELECT id FROM cases WHERE rp_number=? AND rp_year=?',(d['rp_number'],d['rp_year'])).fetchone()
+            exists=c.execute('SELECT id FROM cases WHERE LOWER(rp_number)=? AND rp_year=?',(d['rp_number'].lower(),d['rp_year'])).fetchone()
             if exists: errors.append({'row':None,'rp_number':d['rp_number'],'errors':['dossier déjà présent en base']})
     return good,errors
 @app.post('/imports/preview')
 async def import_preview(file: UploadFile=File(...),u=Depends(require_roles('admin','collector','supervisor'))):
     content=await file.read(15*1024*1024+1)
     if len(content)>15*1024*1024: raise HTTPException(413,'Limite prototype : 15 Mo.')
-    rows,source=read_rows(file.filename or 'upload.csv',content); good,errors=validate_import(rows)
-    # preview stored on server as expiring JSON file, not in public cloud
-    pid=secrets.token_urlsafe(18); payload={'user_id':u['id'],'filename':file.filename,'source':source,'created':time.time(),'rows':good if not errors else []}
+    from .import_provenance import read_source,preview_source
+    filename=file.filename or 'upload.csv'
+    rows,source,trace=read_source(filename,content); good,errors=validate_import(rows)
+    for error in errors:
+        index=error.get('row')
+        if index is None:
+            index=next((i for i,r in enumerate(rows,1) if map_import(r)['rp_number']==error.get('rp_number')),None)
+        if index and 1<=index<=len(trace['rows']):
+            location=trace['rows'][index-1]
+            error['row']=location['row'];error['sheet']=location['sheet']
+            error['columns']=[{'column':cell['column'],'header':cell['header']} for cell in location['cells']]
+    # Source is kept privately until confirmation, then archived transactionally.
+    pid=secrets.token_urlsafe(18); payload={'user_id':u['id'],'filename':filename,'source':source,'created':time.time(),'rows':good if not errors else [],'provenance':preview_source(content,trace)}
     if DATABASE_URL:
         with db() as c:
             c.execute('DELETE FROM import_previews WHERE created_at<?', (int(time.time())-1800,))
             c.execute('INSERT INTO import_previews VALUES(?,?,?,?)', (pid,u['id'],json.dumps(payload,ensure_ascii=False,default=str),int(time.time())))
     else:
-        (DB_PATH.parent/f'preview_{pid}.json').write_text(json.dumps(payload,ensure_ascii=False,default=str),encoding='utf-8')
+        path=DB_PATH.parent/f'preview_{pid}.json'
+        fd=os.open(path,os.O_WRONLY | os.O_CREAT | os.O_EXCL,0o600)
+        with os.fdopen(fd,'w',encoding='utf-8') as stream:json.dump(payload,stream,ensure_ascii=False,default=str)
     return {'preview_id':pid,'source_sheet':source,'total_rows':len(rows),'valid_rows':len(good),'error_count':len(errors),'errors':errors[:200],'can_confirm':bool(good) and not errors,'sample':good[:5],'message':'Aucune écriture avant confirmation.'}
 @app.post('/imports/{preview_id}/confirm')
 def import_confirm(preview_id:str,u=Depends(require_roles('admin','collector','supervisor'))):
@@ -486,9 +466,12 @@ def import_confirm(preview_id:str,u=Depends(require_roles('admin','collector','s
     bid=str(uuid.uuid4()); now=utcnow()
     try:
         with db(write=True) as c:
+            check_simple_import_collisions(c,rows)
             for d in rows:
                 c.execute("INSERT INTO cases(rp_number,rp_year,date_rp,ri_number,provenance,transnational,category,person_physical_count,person_legal_count,source_batch,created_by,updated_by,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?)",(d['rp_number'],d['rp_year'],d['date_rp'],d['ri_number'],d['provenance'],d['transnational'],d['category'],None if d['person_physical_count']=='INVALID' else d['person_physical_count'],None if d['person_legal_count']=='INVALID' else d['person_legal_count'],bid,u['id'],u['id'],now,now))
             c.execute('INSERT INTO import_batches VALUES(?,?,?,?,?,?,?)',(bid,payload['filename'],len(rows),len(rows),u['id'],now,payload['source'])); audit(c,u['id'],'import','batch',bid,{'rows':len(rows),'source':payload['source']})
+            from .import_provenance import persist
+            persist(c,bid,payload)
     except (sqlite3.IntegrityError, psycopg.IntegrityError) as e: raise HTTPException(409,'Conflit d’unicité : aucune ligne du lot ne doit être considérée comme importée.') from e
     p.unlink(missing_ok=True)
     return {'status':'imported','batch_id':bid,'imported_rows':len(rows),'note':'Dossiers créés en brouillon; soumission et validation restent requises.'}
@@ -557,6 +540,11 @@ def safe_spreadsheet_cell(value):
     return value
 
 
+def check_simple_import_collisions(c,rows):
+    for d in rows:
+        if c.execute('SELECT id FROM cases WHERE LOWER(rp_number)=? AND rp_year=?',(d['rp_number'].lower(),d['rp_year'])).fetchone():
+            raise HTTPException(409,'Un dossier du lot existe désormais ; aucune ligne importée, refaire le contrôle.')
+
 def confirm_postgres_preview(pid, user):
     with db(write=True) as c:
         row = c.execute('SELECT * FROM import_previews WHERE id=? FOR UPDATE', (pid,)).fetchone()
@@ -570,6 +558,8 @@ def confirm_postgres_preview(pid, user):
         if not payload['rows']:
             raise HTTPException(422,'Import bloqué : erreurs à corriger.')
         bid = str(uuid.uuid4()); now = utcnow()
+        c.execute('SELECT pg_advisory_xact_lock(731026)')
+        check_simple_import_collisions(c,payload['rows'])
         for d in payload['rows']:
             c.execute('''INSERT INTO cases(rp_number,rp_year,date_rp,ri_number,provenance,transnational,category,
               person_physical_count,person_legal_count,source_batch,created_by,updated_by,created_at,updated_at)
@@ -579,6 +569,8 @@ def confirm_postgres_preview(pid, user):
         c.execute('INSERT INTO import_batches VALUES(?,?,?,?,?,?,?)',
                   (bid,payload['filename'],len(payload['rows']),len(payload['rows']),user['id'],now,payload['source']))
         audit(c,user['id'],'import','batch',bid,{'rows':len(payload['rows']),'source':payload['source']})
+        from .import_provenance import persist
+        persist(c,bid,payload)
         c.execute('DELETE FROM import_previews WHERE id=?', (pid,))
     return {'status':'imported','batch_id':bid,'imported_rows':len(payload['rows'])}
 
@@ -597,7 +589,7 @@ def platform_config():
         count = c.execute('SELECT COUNT(*) n FROM users').fetchone()['n']
         branding = appearance(c)
     return {'initialized':bool(count),'version':'0.9.0','deployment':'Render' if CLOUD else 'Local',
-            'data_mode':'synthetic','bootstrap_key_required':bool(os.getenv('SISA_BOOTSTRAP_KEY')) or CLOUD,
+            'data_mode':'synthetic','bootstrap_key_required':True,
             'official_indicators':False,'external_ai':False,'public_publication':False,'appearance':branding['settings']}
 
 @app.get('/dashboard')
@@ -728,6 +720,14 @@ install_legal(app, db, locked_case, audit, utcnow, user_from_token, require_role
 from .registry import install as install_registry
 install_registry(app,db,locked_case,audit,utcnow,user_from_token,require_roles,safe_spreadsheet_cell)
 
+# Migration additive; runtime must not silently claim an unapplied migration.
+with db(write=True) as c:
+    if DATABASE_URL and os.getenv('SISA_SCHEMA_INIT','1' if os.getenv('SISA_TEST_POSTGRES')=='1' else '0')!='1':
+        if not c.execute("SELECT to_regclass('public.import_sources') AS relation").fetchone()['relation'] or not c.execute('SELECT version FROM schema_migrations WHERE version=?',('006-import-provenance',)).fetchone():
+            raise RuntimeError('Migration 006 requise : préparer une cible isolée et revue avec SISA_SCHEMA_INIT=1.')
+    else:
+        c.execute('INSERT OR IGNORE INTO schema_migrations VALUES (?,?)',('006-import-provenance',utcnow()))
+
 from .transfer import install as install_transfer
 install_transfer(app,db,audit,utcnow,user_from_token,require_roles)
 
@@ -747,3 +747,28 @@ from .followup import install as install_followup
 install_followup(app,db,locked_case,audit,utcnow,user_from_token,require_roles,safe_spreadsheet_cell)
 from .qualification import install as install_qualification
 install_qualification(app,db,audit,utcnow,require_roles)
+
+
+@app.get('/imports/{batch_id}/provenance')
+def import_provenance(batch_id:str,u=Depends(require_roles('admin','supervisor'))):
+    with db(write=True) as c:
+        row=c.execute('SELECT s.sha256,s.parser_version,s.trace_json,b.filename FROM import_sources s JOIN import_batches b ON b.id=s.batch_id WHERE s.batch_id=?',(batch_id,)).fetchone()
+        if not row:raise HTTPException(404,'Source archivée indisponible pour ce lot.')
+        audit(c,u['id'],'read','import_provenance',batch_id)
+    return {'batch_id':batch_id,'filename':row['filename'],'sha256':row['sha256'],
+            'parser_version':row['parser_version'],**json.loads(row['trace_json'])}
+
+@app.get('/imports/{batch_id}/source')
+def import_original(batch_id:str,u=Depends(require_roles('admin','supervisor'))):
+    import base64
+    with db(write=True) as c:
+        row=c.execute('SELECT s.sha256,s.original_base64,b.filename FROM import_sources s JOIN import_batches b ON b.id=s.batch_id WHERE s.batch_id=?',(batch_id,)).fetchone()
+        if not row:raise HTTPException(404,'Source archivée indisponible pour ce lot.')
+        try:content=base64.b64decode(row['original_base64'],validate=True)
+        except (ValueError,TypeError) as exc:raise HTTPException(409,'Source archivée illisible ; restitution bloquée.') from exc
+        if hashlib.sha256(content).hexdigest()!=row['sha256']:
+            raise HTTPException(409,'Intégrité de la source incorrecte ; restitution bloquée.')
+        audit(c,u['id'],'export','import_source',batch_id,{'sha256':row['sha256']})
+    suffix='.xlsx' if row['filename'].lower().endswith('.xlsx') else '.csv'
+    return StreamingResponse(io.BytesIO(content),media_type='application/octet-stream',headers={
+        'Content-Disposition':f'attachment; filename="source_import{suffix}"'})

@@ -24,5 +24,5 @@ def test_additive_startup_preserves_all_legacy_tables(tmp_path):
             assert (rows[:len(before[table])] if table=='audit_log' else rows)==before[table]
         assert c.execute('SELECT user_id FROM super_administrators').fetchall()==[(1,)]
         assert c.execute("SELECT COUNT(*) FROM audit_log WHERE action='migrate_owner'").fetchone()[0]==1
-        assert c.execute('SELECT version FROM schema_migrations').fetchall()==[('004-legal-additive',),('005-complete-register',)]
+        assert c.execute('SELECT version FROM schema_migrations').fetchall()==[('004-legal-additive',),('005-complete-register',),('006-import-provenance',)]
         assert c.execute('SELECT COUNT(*) FROM case_people').fetchone()[0]==0

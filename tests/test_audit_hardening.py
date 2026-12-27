@@ -8,7 +8,7 @@ from app.main import app
 def context():
     with TestClient(app) as c:
         credentials={'username':'audit_test','password':'Synthetic-Audit-2026!'}
-        assert c.post('/auth/bootstrap',json=credentials).status_code==200
+        assert c.post('/auth/bootstrap',headers={'X-SISA-Bootstrap-Key':'synthetic-bootstrap-ci-only'},json=credentials).status_code==200
         h={'Authorization':'Bearer '+c.post('/auth/login',json=credentials).json()['access_token']}
         core={'rp_number':'SYNTH-AUDIT','rp_year':2026,'date_rp':'2026-01-01','provenance':'Unité fictive','category':'Qualification fictive','transnational':None}
         cid=c.post('/cases',headers=h,json=core).json()['id']

@@ -71,7 +71,7 @@ def install(app,db,audit,utcnow,user_from_token,pw_hash,database_url):
                 v=dict(r);v['super_admin']=is_super(c,r['id'])
                 p=c.execute('SELECT * FROM user_data_profiles WHERE user_id=?',(r['id'],)).fetchone();a=c.execute('SELECT profile_id FROM admin_profile_assignments WHERE user_id=?',(r['id'],)).fetchone()
                 v.update(profile_id=a['profile_id'] if a else (p['profile'] if p else {'admin':'technical','collector':'clerk','supervisor':'cabinet'}[r['role']]),cabinets=json.loads(p['cabinets']) if p else [],jurisdictions=json.loads(p['jurisdictions']) if p else [])
-                v['sessions']=c.execute('SELECT COUNT(*) n FROM sessions WHERE user_id=? AND expires_at>=?',(r['id'],int(time.time()))).fetchone()['n'];users.append(v)
+                v['sessions']=c.execute('SELECT COUNT(*) n FROM sessions WHERE user_id=? AND expires_at>?',(r['id'],int(time.time()))).fetchone()['n'];users.append(v)
             return {'users':users,'profiles':[dict(r) for r in c.execute('SELECT * FROM admin_profiles ORDER BY label').fetchall()],**appearance(c)}
     @app.post('/superadmin/profiles')
     def create_profile(x:ProfileIn,u=Depends(owner)):

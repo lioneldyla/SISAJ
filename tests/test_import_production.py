@@ -50,7 +50,7 @@ def test_invalid_headers_block_confirmation(field, value):
 def login(client):
     credentials = {'username': 'import_production_test',
                    'password': 'Synthetic-Production-Test-2026!'}
-    assert client.post('/auth/bootstrap', json=credentials).status_code == 200
+    assert client.post('/auth/bootstrap',headers={'X-SISA-Bootstrap-Key':'synthetic-bootstrap-ci-only'}, json=credentials).status_code == 200
     return {'Authorization': 'Bearer ' + client.post('/auth/login', json=credentials).json()['access_token']}
 
 

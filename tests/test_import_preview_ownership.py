@@ -17,7 +17,7 @@ def headers(username):
 
 
 def preview():
-    assert client.post('/auth/bootstrap', json={'username': 'owner', 'password': PASSWORD}).status_code == 200
+    assert client.post('/auth/bootstrap',headers={'X-SISA-Bootstrap-Key':'synthetic-bootstrap-ci-only'}, json={'username': 'owner', 'password': PASSWORD}).status_code == 200
     owner = headers('owner')
     assert client.post('/users', headers=owner, json={
         'username': 'other', 'password': PASSWORD, 'role': 'collector'

@@ -48,7 +48,7 @@ def integer(v):
  if v is None or str(v).strip()=='':return None
  try:n=Decimal(str(v).replace(' ',''))
  except InvalidOperation:raise ValueError('Effectif entier requis')
- if not n.is_finite() or n<0 or n!=n.to_integral_value():raise ValueError('Effectif entier positif ou nul requis')
+ if not n.is_finite() or not 0<=n<=2147483647 or n!=n.to_integral_value():raise ValueError('Effectif entier positif ou nul requis')
  return int(n)
 
 def money(v):
@@ -59,7 +59,7 @@ def money(v):
  # Floats from Excel are parsed as decimal text, not truncated or silently coerced.
  try:n=Decimal(text)
  except InvalidOperation:raise ValueError('Montant non numérique')
- if not n.is_finite() or n<0 or n.as_tuple().exponent < -2:raise ValueError('Montant invalide ou précision supérieure à 2 décimales')
+ if not n.is_finite() or n<0 or n.adjusted()>39 or n.as_tuple().exponent < -2:raise ValueError('Montant invalide ou précision supérieure à 2 décimales')
  return Money(state='known',value=format(n,'f')).model_dump()
 
 def choice(value,key):
