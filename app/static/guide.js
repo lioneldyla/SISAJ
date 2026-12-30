@@ -2,7 +2,7 @@
 (() => {
   if (document.querySelector('local-help')) return;
   const [name, topic, color, welcome, ...answers] = [
-  "Koffi",
+  "DPS",
   "Registre SISAJ",
   "#19586a",
   "Je vous aide à comprendre le suivi procédural. Gardez les références de dossier dans le registre habilité.",
