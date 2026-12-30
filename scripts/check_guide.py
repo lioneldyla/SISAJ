@@ -9,7 +9,7 @@ with sync_playwright() as runtime:
         page = browser.new_page(viewport={"width": width, "height": 650})
         page.goto(sys.argv[1], wait_until="domcontentloaded")
         guide = page.locator("local-help")
-        assert guide.locator(".open").inner_text().strip() == "Koffi"
+        assert guide.locator(".open").inner_text().strip() == "DPS"
         guide.locator(".open").click()
         assert guide.locator("header svg").is_visible()
         rect = guide.locator("section").bounding_box()
