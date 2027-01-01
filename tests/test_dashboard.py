@@ -4,7 +4,7 @@ from app.main import app,db
 from tests.test_registry import complete
 
 def context(c):
-    p='Synthetic-Dashboard-2026!';c.post('/auth/bootstrap',json={'username':'dash_admin','password':p})
+    p='Synthetic-Dashboard-2026!';c.post('/auth/bootstrap',headers={'X-SISA-Bootstrap-Key':'synthetic-bootstrap-ci-only'},json={'username':'dash_admin','password':p})
     return {'Authorization':'Bearer '+c.post('/auth/login',json={'username':'dash_admin','password':p}).json()['access_token']}
 def case(c,h,rp,cabinet,received='2026-01-01'):
     cid=c.post('/cases',headers=h,json={'rp_number':rp,'rp_year':2026,'date_rp':received,'provenance':'Fictif','category':'Catégorie fictive','transnational':False}).json()['id']

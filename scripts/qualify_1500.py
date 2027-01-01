@@ -5,14 +5,14 @@ from pathlib import Path
 root=Path(__file__).resolve().parents[1];sys.path.insert(0,str(root))
 p=argparse.ArgumentParser();p.add_argument('--report',type=Path);a=p.parse_args();report={'officially_approved':False,'scope':'isolated synthetic technical qualification','checks':{},'profile_matrix':[]}
 with tempfile.TemporaryDirectory(prefix='sisaj-qualify-1500-') as tmp:
- os.environ.update(DATABASE_URL='',SISA_DEPLOYMENT='local',SISA_BOOTSTRAP_KEY='',SISA_SECURE_COOKIE='0',SISA_DB_PATH=str(Path(tmp)/'source.db'),SISA_BACKUP_DIR=str(Path(tmp)/'backups'))
+ os.environ.update(DATABASE_URL='',SISA_DEPLOYMENT='local',SISA_BOOTSTRAP_KEY='synthetic-bootstrap-ci-only',SISA_SECURE_COOKIE='0',SISA_DB_PATH=str(Path(tmp)/'source.db'),SISA_BACKUP_DIR=str(Path(tmp)/'backups'))
  from fastapi.testclient import TestClient
  from app.main import app
  from app.qualification_data import items,EXPECTED,anomalies
  from secure_backup import pack,unpack
  password='Synthetic-Qualification-2026!'
  with TestClient(app) as c:
-  assert c.post('/auth/bootstrap',json={'username':'qualification_admin','password':password}).status_code==200
+  assert c.post('/auth/bootstrap',headers={'X-SISA-Bootstrap-Key':'synthetic-bootstrap-ci-only'},json={'username':'qualification_admin','password':password}).status_code==200
   h={'Authorization':'Bearer '+c.post('/auth/login',json={'username':'qualification_admin','password':password}).json()['access_token']}
   rows=list(items());raw=('\n'.join(json.dumps(r) for r in rows)+'\n').encode();start=time.perf_counter()
   r=c.post('/registry/imports/preview',headers=h,files={'file':('qualification.jsonl',raw)});assert r.status_code==200,r.text;preview=r.json();assert preview['can_confirm'],preview['errors'][:2]

@@ -2,14 +2,14 @@ import os, tempfile, json, csv, io
 from pathlib import Path
 os.environ['DATABASE_URL']=''
 os.environ['SISA_DEPLOYMENT']='local'
-os.environ['SISA_BOOTSTRAP_KEY']=''
+os.environ['SISA_BOOTSTRAP_KEY']='synthetic-bootstrap-ci-only'
 with tempfile.TemporaryDirectory(prefix='sisa-audit-synthetic-') as tmp:
  os.environ['SISA_DB_PATH']=str(Path(tmp)/'audit.db')
  os.environ['SISA_BACKUP_DIR']=str(Path(tmp)/'backups')
  from fastapi.testclient import TestClient
  from app.main import app, map_import
  c=TestClient(app,raise_server_exceptions=False)
- c.post('/auth/bootstrap',json={'username':'audit_admin','password':'Synthetic-Audit-Password-2026!'})
+ c.post('/auth/bootstrap',headers={'X-SISA-Bootstrap-Key':'synthetic-bootstrap-ci-only'},json={'username':'audit_admin','password':'Synthetic-Audit-Password-2026!'})
  token=c.post('/auth/login',json={'username':'audit_admin','password':'Synthetic-Audit-Password-2026!'}).json()['access_token']
  h={'Authorization':'Bearer '+token}
  base=dict(rp_number='RP-SYNTH-A',rp_year=2026,date_rp='2026-01-01',provenance='OPJ fictif',transnational=False,category='=1+1')

@@ -70,5 +70,19 @@
     }
   ],
   "next_action": "Rétablir l’accès au service existant et obtenir une archive source vérifiable avant toute restauration ou bascule.",
-  "data_policy": "Démonstration synthétique uniquement ; aucune donnée, archive privée ni secret dans le dépôt."
+  "data_policy": "Démonstration synthétique uniquement ; aucune donnée, archive privée ni secret dans le dépôt.",
+  "p1_checkpoint_2026_12_27": {
+    "scope": "Branche de revue, données synthétiques, observation publique du service de recette; aucun déploiement ou migration distante",
+    "report": "docs/REPRISE_P1_2026-12-27.md",
+    "source_base": "16fafaabba3e3f0e5714340a31b4d083d19d832e",
+    "observations": [
+      "GET /health 200",
+      "GET /ready 200 PostgreSQL synthetic",
+      "GET /platform/config initialized=true",
+      "GET /auth/me sans session 401"
+    ],
+    "security_reconciliation": "Port sélectif de la PR historique #6, migration additive 006 à valider avant promotion, sans changer les roles",
+    "proofs": "150 tests applicatifs + 4 passerelle, 34 tables SQLite restaurées et comparées, qualification 1 500 dossiers fictifs et cinq profils, sauvegarde chiffrée synthétique restaurée, smoke loopback; navigateur et PostgreSQL CI restent à constater",
+    "residual": "Confirmer compte existant et gestion de clé par propriétaire, recette humaine, sauvegarde indépendante et arbitrage migration/déploiement"
+  }
 }

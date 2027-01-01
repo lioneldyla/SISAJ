@@ -50,3 +50,8 @@ Responsable d’exécution : à attribuer. Toute décision institutionnelle, mod
 
 ## Critère de clôture
 Un état de code et une documentation cohérents, une cible effectivement restaurée et comparée, une version déployée identifiée et joignable, ainsi qu’une recette humaine consignée. Tant que ces preuves manquent, ne pas déclarer la migration, la sauvegarde ou la validation métier achevée.
+
+
+## Jalon P1 du 27 décembre 2026
+
+Voir [rapport ciblé P1](REPRISE_P1_2026-12-27.md). Le service de recette isolée est joignable et son statut public confirme l’initialisation. Les contrôles de cette branche n’autorisent aucune écriture ou migration distante. Les constats du 22 décembre, relatifs à la source historique et aux branches vides alors observées, sont conservés. La PR #6 historique n’est pas fusionnée.

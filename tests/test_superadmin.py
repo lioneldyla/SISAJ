@@ -6,7 +6,7 @@ PASSWORD='Synthetic-Control-2026!'
 def auth(c,name='owner_test'):
     return {'Authorization':'Bearer '+c.post('/auth/login',json={'username':name,'password':PASSWORD}).json()['access_token']}
 def setup(c):
-    assert c.post('/auth/bootstrap',json={'username':'owner_test','password':PASSWORD}).status_code==200
+    assert c.post('/auth/bootstrap',headers={'X-SISA-Bootstrap-Key':'synthetic-bootstrap-ci-only'},json={'username':'owner_test','password':PASSWORD}).status_code==200
     h=auth(c);assert c.get('/auth/me',headers=h).json()['super_admin'] is True
     return h
 def account(**kw):

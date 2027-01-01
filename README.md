@@ -4,6 +4,10 @@ Système de gestion et d’analyse PPEF : interface française responsive, API F
 
 **Version de démonstration, données synthétiques uniquement. Aucun hébergement de données judiciaires réelles n’est autorisé par cette livraison.** Les indicateurs restent provisoires. Les modules officiels complets, la recette institutionnelle et la revue indépendante restent à réaliser.
 
+## Reprise P1 — 27 décembre 2026
+
+[Rapport de reprise et recette synthétique P1](docs/REPRISE_P1_2026-12-27.md) : contrôles des endpoints publics de la recette isolée, intégration sélective des apports de la PR #6 sur le socle v0.9.0, limites de migration et recette humaine. Branche de revue exclusivement ; aucun déploiement. Les constats ci-dessous du 22 décembre restent historiques.
+
 ## État vérifié le 22 décembre 2026
 
 Le code applicatif de référence est `192f711e997ceae68b986b37a91a54bab9a30204`, version **0.9.0-demo**. Les corrections de la [PR nº 13](https://github.com/lioneldyla/SISAJ/pull/13) sont fusionnées. Elles empêchent notamment la corruption de l’infraction à la correction, les doublons RP/année à la modification et plusieurs erreurs d’import.
@@ -68,7 +72,7 @@ python3 -m venv .venv
 SISA_DB_PATH="$PWD/data/synthetic.db" SISA_BACKUP_DIR="$PWD/backups" .venv/bin/python -m uvicorn app.main:app --host 127.0.0.1 --port 8000
 ```
 
-Ouvrir l’application dans le navigateur. Au premier accès, créer un administrateur nominatif avec un mot de passe d’au moins 14 caractères. Créer ensuite les comptes agents/superviseurs dans Utilisateurs. Le modèle CSV est téléchargeable dans Imports ; il contient deux dossiers fictifs. Une base vide est normale : aucun utilisateur ni faux chiffre n’est injecté automatiquement.
+Pour une base locale autorisée et vide, créer d’abord l’administrateur via `.venv/bin/python scripts/provision_admin.py <identifiant>` (mot de passe saisi deux fois hors historique de commande), ou définir une clé temporaire forte dans l’environnement local et la saisir dans l’interface. Le bootstrap HTTP exige toujours `SISA_BOOTSTRAP_KEY`, y compris en local. Ne jamais réinitialiser une base déjà initialisée. Ouvrir ensuite l’application dans le navigateur et se connecter avec le compte nominatif (mot de passe d’au moins 14 caractères). Créer ensuite les comptes agents/superviseurs dans Utilisateurs. Le modèle CSV est téléchargeable dans Imports ; il contient deux dossiers fictifs. Une base vide est normale : aucun utilisateur ni faux chiffre n’est injecté automatiquement.
 
 En local, `DATABASE_URL` permet de choisir PostgreSQL ; sans cette variable, SQLite est conservé. Sur Render (`SISA_DEPLOYMENT=render`), PostgreSQL et la clé d’initialisation sont obligatoires pour les opérations concernées ; le service refuse tout repli SQLite. La version cloud refuse `SISA_DATA_MODE` différent de `synthetic` ; ce garde-fou ne remplace pas une classification des fichiers par un humain.
 

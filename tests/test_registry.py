@@ -13,7 +13,7 @@ PASSWORD='Synthetic-Complete-2026!'
 @pytest.fixture
 def context():
  with TestClient(app) as c:
-  c.post('/auth/bootstrap',json={'username':'register_admin','password':PASSWORD})
+  c.post('/auth/bootstrap',headers={'X-SISA-Bootstrap-Key':'synthetic-bootstrap-ci-only'},json={'username':'register_admin','password':PASSWORD})
   h={'Authorization':'Bearer '+c.post('/auth/login',json={'username':'register_admin','password':PASSWORD}).json()['access_token']}
   core={'rp_number':'SYNTH-REGISTER','rp_year':2026,'date_rp':'2026-01-10','provenance':'Unité fictive','category':'Qualification fictive','transnational':False}
   cid=c.post('/cases',headers=h,json=core).json()['id']

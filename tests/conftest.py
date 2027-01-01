@@ -9,7 +9,7 @@ else:
     if target.hostname != '127.0.0.1' or target.port != 55432 or target.path != '/sisa_test':
         raise RuntimeError('Only the isolated loopback sisa_test database is permitted.')
 os.environ['SISA_DEPLOYMENT'] = 'local'
-os.environ['SISA_BOOTSTRAP_KEY'] = ''
+os.environ['SISA_BOOTSTRAP_KEY'] = 'synthetic-bootstrap-ci-only'
 os.environ['SISA_SECURE_COOKIE'] = '0'
 _tmp = tempfile.TemporaryDirectory(prefix='sisa-tests-')
 os.environ['SISA_DB_PATH'] = str(Path(_tmp.name) / 'test.db')

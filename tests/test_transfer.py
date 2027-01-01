@@ -4,7 +4,7 @@ from app.main import app,db
 
 def setup(c):
     p='Synthetic-Transfer-2026!'
-    assert c.post('/auth/bootstrap',json={'username':'transfer_admin','password':p}).status_code==200
+    assert c.post('/auth/bootstrap',headers={'X-SISA-Bootstrap-Key':'synthetic-bootstrap-ci-only'},json={'username':'transfer_admin','password':p}).status_code==200
     return {'Authorization':'Bearer '+c.post('/auth/login',json={'username':'transfer_admin','password':p}).json()['access_token']}
 
 def imported(c,h):
